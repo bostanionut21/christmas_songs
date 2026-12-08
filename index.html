@@ -737,7 +737,11 @@ function startSnow() {
   const q = new URLSearchParams(location.search);
   if (q.has('reset')) { clearTokens(); history.replaceState(null, '', REDIRECT_URI); }
 
-  const isAndroid = /Android/i.test(navigator.userAgent) && !q.has('spotify');
+  // Kiosk browsers (SiteKiosk etc.) often pretend to be a desktop browser, so check several hints
+  const ua = navigator.userAgent || '';
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+  const isAndroid = !q.has('spotify') &&
+    (/Android|SiteKiosk|; wv\)/i.test(ua) || /Android|Linux arm|Linux aarch64/i.test(platform));
   if (q.has('visuals')) { document.body.classList.add('playing'); return; }
   if (q.has('youtube') || isAndroid) {
     if (YT_LIST) startYouTube();
