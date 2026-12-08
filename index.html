@@ -97,6 +97,12 @@
   #np-title { font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
   #np-artist { font-size: .95rem; opacity: .8; margin-top: 2px; }
 
+  /* YouTube music (Android): the video stays visible in the now-playing card */
+  #np.yt { flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
+  #np.yt .text { padding: 0 6px 4px; }
+  #yt-box { width: 356px; max-width: calc(100vw - 68px); height: 200px; border-radius: 8px; overflow: hidden; background: #000; }
+  #yt-box iframe { width: 100%; height: 100%; border: 0; display: block; }
+
   #status {
     position: fixed;
     right: max(20px, env(safe-area-inset-right, 0px));
@@ -160,6 +166,7 @@
 
 <div id="np" hidden aria-live="polite">
   <img id="np-art" alt="">
+  <div id="yt-box" hidden><div id="yt"></div></div>
   <div class="text">
     <div id="np-title"></div>
     <div id="np-artist"></div>
@@ -193,10 +200,10 @@ const CONFIG = {
   VOLUME: 0.8,                 // 0.0 to 1.0
   SHOW_NOW_PLAYING: true,      // song title and cover in the corner
   SNOW: true,                  // falling snow over the background
-  // Spotify's web player can't run in Android browsers (totems, tablets, phones).
-  // There the page shows only the snowy background; play the music from the Spotify app.
-  // Any device: add ?visuals to the address for visuals only, or ?spotify to force Spotify.
-  VISUALS_ONLY_ON_ANDROID: true,
+  // Spotify's web player can't run in Android browsers (totems, tablets, phones),
+  // so there the page plays this YouTube playlist instead. Leave '' for no music on Android.
+  // Address options: ?youtube (YouTube on any device), ?spotify (force Spotify), ?visuals (no music).
+  YOUTUBE_PLAYLIST: 'https://www.youtube.com/playlist?list=PLyORnIW1xT6zGkZuHOleCkyUdTIlSQkS9',
   AUTO_RESUME: true,           // restart music if it stops
   TAKE_BACK_AFTER_MINUTES: 10, // if you play Spotify on another device, take the music back after this long
   DEVICE_NAME: 'Christmas screen'
@@ -560,6 +567,94 @@ setInterval(async () => {
 
 window.addEventListener('online', () => { if (player && !deviceId) scheduleReconnect(1000); });
 
+/* ---------- YouTube music (Android browsers, where Spotify can't play) ---------- */
+const YT_LIST = (((CONFIG.YOUTUBE_PLAYLIST || '').match(/list=([A-Za-z0-9_-]+)/) || [])[1]) || (CONFIG.YOUTUBE_PLAYLIST || '').trim();
+let yt = null;
+let ytStarted = false;
+let ytStoppedChecks = 0;
+
+function loadYouTubeApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = resolve;
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => reject(new Error('youtube'));
+    document.head.appendChild(s);
+  });
+}
+
+async function startYouTube() {
+  setStatus('Loading the music…');
+  try { await loadYouTubeApi(); }
+  catch (e) { showRetry('The music didn’t load', 'Check the internet connection, then try again.'); return; }
+
+  $('np').classList.add('yt');
+  $('np-art').hidden = true;
+  $('yt-box').hidden = false;
+  $('np').hidden = false;
+
+  yt = new YT.Player('yt', {
+    width: '100%',
+    height: '100%',
+    playerVars: { listType: 'playlist', list: YT_LIST, autoplay: 1, controls: 0, playsinline: 1, rel: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
+    events: {
+      onReady: () => {
+        yt.setVolume(Math.round(CONFIG.VOLUME * 100));
+        yt.playVideo();
+        // Most browsers block sound until someone touches the screen once
+        setTimeout(() => { if (!ytStarted) showYouTubeTap(); }, 4000);
+      },
+      onStateChange: e => {
+        if (e.data !== YT.PlayerState.PLAYING) return;
+        if (!ytStarted) {
+          ytStarted = true;
+          yt.setLoop(true);
+          if (CONFIG.SHUFFLE) yt.setShuffle(true);
+        }
+        needsTap = false;
+        hideScreen();
+        setStatus('');
+        document.body.classList.add('playing');
+        const d = yt.getVideoData ? yt.getVideoData() : null;
+        if (d && d.title) {
+          $('np-title').textContent = d.title;
+          $('np-artist').textContent = d.author || '';
+        }
+      },
+      // A video that can't be played here (removed, blocked in this country…): skip it
+      onError: () => setTimeout(() => { if (yt) yt.nextVideo(); }, 1500)
+    }
+  });
+}
+
+function showYouTubeTap() {
+  needsTap = true;
+  showScreen({
+    title: 'Tap to start the music',
+    text: 'This screen needs one tap after it turns on before it can play sound.',
+    button: 'Start the music',
+    onClick: () => {
+      needsTap = false;
+      hideScreen();
+      document.body.classList.add('playing');
+      if (yt) yt.playVideo();
+    }
+  });
+}
+
+/* Keeps the YouTube music going if it stops */
+setInterval(() => {
+  if (!yt || !ytStarted || needsTap || !CONFIG.AUTO_RESUME || !yt.getPlayerState) return;
+  const s = yt.getPlayerState();
+  if (s === YT.PlayerState.PLAYING || s === YT.PlayerState.BUFFERING) { ytStoppedChecks = 0; return; }
+  ytStoppedChecks++;
+  if (ytStoppedChecks >= 2) {
+    ytStoppedChecks = 0;
+    if (s === YT.PlayerState.ENDED) yt.playVideoAt(0); else yt.playVideo();
+  }
+}, 30000);
+
 /* ---------- background ---------- */
 function setupBackground() {
   const src = (CONFIG.BACKGROUND || '').trim();
@@ -641,9 +736,11 @@ function startSnow() {
   const q = new URLSearchParams(location.search);
   if (q.has('reset')) { clearTokens(); history.replaceState(null, '', REDIRECT_URI); }
 
-  const isAndroid = /Android/i.test(navigator.userAgent);
-  if (q.has('visuals') || (CONFIG.VISUALS_ONLY_ON_ANDROID && isAndroid && !q.has('spotify'))) {
-    document.body.classList.add('playing');
+  const isAndroid = /Android/i.test(navigator.userAgent) && !q.has('spotify');
+  if (q.has('visuals')) { document.body.classList.add('playing'); return; }
+  if (q.has('youtube') || isAndroid) {
+    if (YT_LIST) startYouTube();
+    else document.body.classList.add('playing');
     return;
   }
 
