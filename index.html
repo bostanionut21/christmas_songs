@@ -193,6 +193,10 @@ const CONFIG = {
   VOLUME: 0.8,                 // 0.0 to 1.0
   SHOW_NOW_PLAYING: true,      // song title and cover in the corner
   SNOW: true,                  // falling snow over the background
+  // Spotify's web player can't run in Android browsers (totems, tablets, phones).
+  // There the page shows only the snowy background; play the music from the Spotify app.
+  // Any device: add ?visuals to the address for visuals only, or ?spotify to force Spotify.
+  VISUALS_ONLY_ON_ANDROID: true,
   AUTO_RESUME: true,           // restart music if it stops
   TAKE_BACK_AFTER_MINUTES: 10, // if you play Spotify on another device, take the music back after this long
   DEVICE_NAME: 'Christmas screen'
@@ -636,6 +640,12 @@ function startSnow() {
 
   const q = new URLSearchParams(location.search);
   if (q.has('reset')) { clearTokens(); history.replaceState(null, '', REDIRECT_URI); }
+
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  if (q.has('visuals') || (CONFIG.VISUALS_ONLY_ON_ANDROID && isAndroid && !q.has('spotify'))) {
+    document.body.classList.add('playing');
+    return;
+  }
 
   if (!CONFIG.CLIENT_ID || CONFIG.CLIENT_ID.indexOf('PASTE') === 0 || !PLAYLIST_URI) {
     showScreen({ title: 'Almost ready', text: 'Open index.html and fill in CLIENT_ID and PLAYLIST at the top of the script, then upload it again.' });
