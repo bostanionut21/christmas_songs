@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Christmas fireside</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #0A1B26;
+    --pine: #0E2B23;
+    --holly: #B3122E;
+    --holly-deep: #8E0E25;
+    --candle: #FFF3DC;
+    --gold: #D8B25A;
+    --card-bg: #FFF8EC;
+    --card-text: #1D2B25;
+    --card-muted: #56615A;
+    --card-edge: #E6D7B8;
+    --font: "Fraunces", Georgia, "Times New Roman", serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --card-bg: #132E26;
+      --card-text: #FFF3DC;
+      --card-muted: #B9C4BB;
+      --card-edge: #2C4A3F;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --card-bg: #132E26;
+    --card-text: #FFF3DC;
+    --card-muted: #B9C4BB;
+    --card-edge: #2C4A3F;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--night);
+    color: var(--candle);
+    font-family: var(--font);
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body.playing { cursor: none; }
+  [hidden] { display: none !important; }
+
+  .layer { position: fixed; inset: 0; }
+
+  /* Built-in scene, used when no background file is set */
+  #scene {
+    background:
+      radial-gradient(120% 70% at 50% 118%, rgba(240,154,62,.55) 0%, rgba(179,18,46,.22) 32%, transparent 62%),
+      linear-gradient(180deg, var(--night) 0%, var(--pine) 100%);
+  }
+  #glow {
+    background: radial-gradient(90% 45% at 50% 112%, rgba(255,190,110,.38), transparent 70%);
+    animation: flicker 4s ease-in-out infinite alternate;
+  }
+  @keyframes flicker {
+    0% { opacity: .6; } 40% { opacity: 1; } 70% { opacity: .75; } 100% { opacity: .95; }
+  }
+  body.has-media #scene, body.has-media #glow { display: none; }
+
+  #media { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #snow { pointer-events: none; }
+
+  /* Now playing */
+  #np {
+    position: fixed;
+    left: max(24px, env(safe-area-inset-left, 0px));
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: min(560px, calc(100% - 48px));
+    padding: 10px 20px 10px 10px;
+    border-radius: 14px;
+    background: rgba(8, 18, 14, .5);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    transition: opacity .8s ease;
+  }
+  #np.fading { opacity: 0; }
+  #np img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; background: rgba(255,255,255,.08); }
+  #np .text { min-width: 0; }
+  #np-title, #np-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #np-title { font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
+  #np-artist { font-size: .95rem; opacity: .8; margin-top: 2px; }
+
+  #status {
+    position: fixed;
+    right: max(20px, env(safe-area-inset-right, 0px));
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    font-size: .9rem;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(8, 18, 14, .65);
+    color: var(--candle);
+  }
+
+  /* Setup and message screens */
+  #screen {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(6, 16, 12, .55);
+  }
+  .card {
+    width: 100%;
+    max-width: 440px;
+    padding: 36px 32px;
+    text-align: center;
+    background: var(--card-bg);
+    color: var(--card-text);
+    border: 1px solid var(--card-edge);
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.35);
+  }
+  .card h1 { font-size: 2rem; font-weight: 600; line-height: 1.15; margin-bottom: 12px; }
+  .card p { font-size: 1.05rem; line-height: 1.55; color: var(--card-muted); }
+  .card button {
+    margin-top: 24px;
+    min-height: 52px;
+    padding: 14px 28px;
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #FFF8EC;
+    background: var(--holly);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .card button:hover { background: var(--holly-deep); }
+  .card button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #glow { animation: none; }
+    #np { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="scene" class="layer"></div>
+<div id="glow" class="layer"></div>
+<div id="bg" class="layer"></div>
+<canvas id="snow" class="layer"></canvas>
+
+<div id="np" hidden aria-live="polite">
+  <img id="np-art" alt="">
+  <div class="text">
+    <div id="np-title"></div>
+    <div id="np-artist"></div>
+  </div>
+</div>
+
+<div id="status" role="status" hidden></div>
+
+<div id="screen" hidden>
+  <div class="card" role="dialog" aria-labelledby="screen-title">
+    <h1 id="screen-title"></h1>
+    <p id="screen-text"></p>
+    <button id="screen-button" type="button"></button>
+  </div>
+</div>
+
+<script>
+/* ===================== YOUR SETTINGS ===================== */
+const CONFIG = {
+  // From developer.spotify.com/dashboard → your app → Client ID
+  CLIENT_ID: 'c3a5c3695e2e400d8d158c5d6ff928f8',
+
+  // In Spotify: open the playlist → Share → Copy link to playlist
+  PLAYLIST: 'https://open.spotify.com/playlist/1B7n1PYYBgCmEOP1aTNLli',
+
+  // A video (fire.mp4) or image (tree.jpg) uploaded next to this file.
+  // Leave empty ('') for the built-in snowy night with a warm glow.
+  BACKGROUND: 'fire.mp4',
+
+  SHUFFLE: true,               // play the playlist in random order
+  VOLUME: 0.8,                 // 0.0 to 1.0
+  SHOW_NOW_PLAYING: true,      // song title and cover in the corner
+  SNOW: true,                  // falling snow over the background
+  AUTO_RESUME: true,           // restart music if it stops
+  TAKE_BACK_AFTER_MINUTES: 10, // if you play Spotify on another device, take the music back after this long
+  DEVICE_NAME: 'Christmas screen'
+};
+/* ========================================================= */
+
+const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
+const REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
+const API = 'https://api.spotify.com/v1';
+const KEYS = { access: 'xf_access', refresh: 'xf_refresh', expires: 'xf_expires', verifier: 'xf_verifier', state: 'xf_state' };
+const PLAYLIST_ID = ((CONFIG.PLAYLIST || '').match(/playlist[\/:]([A-Za-z0-9]{10,})/) || [])[1];
+const PLAYLIST_URI = PLAYLIST_ID ? 'spotify:playlist:' + PLAYLIST_ID : null;
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- storage (falls back to memory if blocked) ---------- */
+const memory = {};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return k in memory ? memory[k] : null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { memory[k] = v; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} delete memory[k]; }
+};
+
+/* ---------- screens ---------- */
+function showScreen({ title, text, button, onClick }) {
+  $('screen-title').textContent = title;
+  $('screen-text').textContent = text;
+  const b = $('screen-button');
+  if (button) { b.textContent = button; b.onclick = onClick; b.hidden = false; }
+  else { b.hidden = true; b.onclick = null; }
+  $('screen').hidden = false;
+  document.body.classList.remove('playing');
+  setStatus('');
+  if (button) b.focus();
+}
+function hideScreen() { $('screen').hidden = true; }
+function setStatus(msg) {
+  const s = $('status');
+  if (!msg) { s.hidden = true; return; }
+  s.textContent = msg;
+  s.hidden = false;
+}
+function showConnect(text) {
+  showScreen({
+    title: 'Christmas music by the fire',
+    text: text || 'Connect your Spotify Premium account once. This screen stays connected for about six months.',
+    button: 'Connect Spotify',
+    onClick: login
+  });
+}
+function showRetry(title, text, button = 'Try again', onClick = () => location.reload()) {
+  showScreen({ title, text, button, onClick });
+}
+
+/* ---------- sign-in (PKCE, no secret needed) ---------- */
+const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+function randomString(n) {
+  const v = crypto.getRandomValues(new Uint8Array(n));
+  return Array.from(v, x => CHARS[x % CHARS.length]).join('');
+}
+async function pkceChallenge(verifier) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function login() {
+  const verifier = randomString(64);
+  const state = randomString(16);
+  store.set(KEYS.verifier, verifier);
+  store.set(KEYS.state, state);
+  const params = new URLSearchParams({
+    client_id: CONFIG.CLIENT_ID,
+    response_type: 'code',
+    redirect_uri: REDIRECT_URI,
+    scope: SCOPES,
+    code_challenge_method: 'S256',
+    code_challenge: await pkceChallenge(verifier),
+    state
+  });
+  location.href = 'https://accounts.spotify.com/authorize?' + params.toString();
+}
+function saveTokens(t) {
+  store.set(KEYS.access, t.access_token);
+  store.set(KEYS.expires, String(Date.now() + (t.expires_in || 3600) * 1000));
+  if (t.refresh_token) store.set(KEYS.refresh, t.refresh_token);
+}
+function clearTokens() { [KEYS.access, KEYS.refresh, KEYS.expires].forEach(k => store.del(k)); }
+
+async function tokenRequest(body) {
+  const r = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(data.error_description || data.error || ('HTTP ' + r.status));
+    e.code = data.error;
+    throw e;
+  }
+  return data;
+}
+
+async function handleRedirect() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return;
+  history.replaceState(null, '', REDIRECT_URI);
+  if (q.get('error')) {
+    throw userError(q.get('error') === 'access_denied'
+      ? 'The connection was cancelled. Connect again to start the music.'
+      : 'Spotify returned “' + q.get('error') + '”. Connect again to retry.');
+  }
+  if (q.get('state') !== store.get(KEYS.state)) {
+    throw userError('The sign-in reply didn’t match this screen. Connect again.');
+  }
+  try {
+    const data = await tokenRequest({
+      grant_type: 'authorization_code',
+      code: q.get('code'),
+      redirect_uri: REDIRECT_URI,
+      client_id: CONFIG.CLIENT_ID,
+      code_verifier: store.get(KEYS.verifier) || ''
+    });
+    saveTokens(data);
+  } catch (e) {
+    throw userError('Spotify sign-in didn’t finish (' + e.message + '). Check that your Spotify app’s Redirect URI is exactly ' + REDIRECT_URI);
+  } finally {
+    store.del(KEYS.verifier);
+    store.del(KEYS.state);
+  }
+}
+function userError(text) { const e = new Error(text); e.userText = text; return e; }
+
+let refreshing = null;
+async function getToken(force = false) {
+  const access = store.get(KEYS.access);
+  const exp = Number(store.get(KEYS.expires) || 0);
+  if (!force && access && Date.now() < exp - 60000) return access;
+  if (!refreshing) {
+    refreshing = (async () => {
+      const refresh = store.get(KEYS.refresh);
+      if (!refresh) { const e = new Error('signed out'); e.code = 'signed_out'; throw e; }
+      try {
+        const data = await tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh, client_id: CONFIG.CLIENT_ID });
+        saveTokens(data);
+        return data.access_token;
+      } catch (e) {
+        if (e.code === 'invalid_grant') { clearTokens(); e.code = 'signed_out'; }
+        throw e;
+      }
+    })().finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+async function api(method, path, body, retry = true) {
+  const token = await getToken();
+  const r = await fetch(API + path, {
+    method,
+    headers: Object.assign({ Authorization: 'Bearer ' + token }, body ? { 'Content-Type': 'application/json' } : {}),
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 401 && retry) { await getToken(true); return api(method, path, body, false); }
+  if (r.status === 429 && retry) {
+    const wait = Number(r.headers.get('Retry-After')) || 5;
+    await sleep(Math.min(wait, 60) * 1000);
+    return api(method, path, body, false);
+  }
+  return r;
+}
+
+/* ---------- player ---------- */
+let player = null;
+let deviceId = null;
+let startedOnce = false;
+let startingPlaylist = false;
+let needsTap = false;
+let reconnectTimer = null;
+let idleChecks = 0;
+let pausedChecks = 0;
+
+function loadSdk() {
+  if (window.Spotify) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    window.onSpotifyWebPlaybackSDKReady = resolve;
+    const s = document.createElement('script');
+    s.src = 'https://sdk.scdn.co/spotify-player.js';
+    s.onerror = () => reject(new Error('sdk'));
+    document.head.appendChild(s);
+  });
+}
+
+function handleAuthFailure(e) {
+  if (e && e.code === 'signed_out') {
+    teardown();
+    showConnect('The Spotify connection expired. Connect again to bring the music back.');
+  } else {
+    setStatus('Can’t reach Spotify. Retrying…');
+    scheduleReconnect(15000);
+  }
+}
+
+function teardown() {
+  if (player) { try { player.disconnect(); } catch (e) {} }
+  player = null;
+  deviceId = null;
+  startedOnce = false;
+  document.body.classList.remove('playing');
+}
+
+function scheduleReconnect(delay = 5000) {
+  if (reconnectTimer || !player) return;
+  reconnectTimer = setTimeout(async () => {
+    reconnectTimer = null;
+    if (!player) return;
+    try { player.disconnect(); } catch (e) {}
+    const ok = await player.connect().catch(() => false);
+    if (!ok) scheduleReconnect(Math.min(delay * 2, 60000));
+  }, delay);
+}
+
+async function startPlayer() {
+  setStatus('Connecting to Spotify…');
+  try { await loadSdk(); }
+  catch (e) { showRetry('Spotify didn’t load', 'Check the internet connection, then try again.'); return; }
+
+  player = new Spotify.Player({
+    name: CONFIG.DEVICE_NAME,
+    volume: CONFIG.VOLUME,
+    getOAuthToken: cb => { getToken().then(cb).catch(handleAuthFailure); }
+  });
+
+  player.addListener('ready', ({ device_id }) => { deviceId = device_id; playPlaylist(); });
+  player.addListener('not_ready', () => { deviceId = null; setStatus('Reconnecting to Spotify…'); scheduleReconnect(); });
+  player.addListener('initialization_error', ({ message }) => {
+    console.error(message);
+    showRetry('This screen can’t play Spotify', 'Its browser doesn’t support Spotify’s protected playback. Check that open.spotify.com plays music in this browser.');
+  });
+  player.addListener('authentication_error', ({ message }) => {
+    console.warn(message);
+    getToken(true).then(() => scheduleReconnect(1000)).catch(handleAuthFailure);
+  });
+  player.addListener('account_error', () => {
+    showRetry('Spotify Premium is required', 'Sign in with a Spotify Premium account to play music here.', 'Connect a different account', () => { clearTokens(); login(); });
+  });
+  player.addListener('playback_error', ({ message }) => {
+    console.warn(message);
+    setStatus('Skipping a song that won’t play…');
+    setTimeout(() => { if (player) player.nextTrack().catch(() => {}); setStatus(''); }, 3000);
+  });
+  player.addListener('autoplay_failed', showTapToStart);
+  player.addListener('player_state_changed', onState);
+
+  const ok = await player.connect();
+  if (!ok) scheduleReconnect();
+}
+
+async function playPlaylist() {
+  if (!deviceId || startingPlaylist) return;
+  startingPlaylist = true;
+  try {
+    setStatus('Starting your playlist…');
+    const id = deviceId;
+    await api('PUT', '/me/player', { device_ids: [id], play: false });
+    await sleep(800);
+    await api('PUT', '/me/player/shuffle?state=' + CONFIG.SHUFFLE + '&device_id=' + id);
+
+    let r;
+    for (let i = 0; i < 5; i++) {
+      r = await api('PUT', '/me/player/play?device_id=' + id, { context_uri: PLAYLIST_URI });
+      if (r.ok) break;
+      if ([404, 502, 503].includes(r.status)) { await sleep(1500 * (i + 1)); continue; }
+      break;
+    }
+    if (!r.ok) {
+      if (r.status === 403) {
+        showRetry('Spotify Premium is required', 'Spotify refused to play on this screen. Sign in with a Spotify Premium account.', 'Connect a different account', () => { clearTokens(); login(); });
+      } else {
+        showRetry('The playlist didn’t start', 'Check the playlist link at the top of index.html, and that the playlist is yours or public.');
+      }
+      return;
+    }
+    await api('PUT', '/me/player/repeat?state=context&device_id=' + id);
+
+    startedOnce = true;
+    idleChecks = 0;
+    pausedChecks = 0;
+    setStatus('');
+    if (!needsTap) { hideScreen(); document.body.classList.add('playing'); }
+  } catch (e) {
+    if (e.code === 'signed_out') handleAuthFailure(e);
+    else { setStatus('Can’t reach Spotify. Retrying…'); setTimeout(playPlaylist, 15000); }
+  } finally {
+    startingPlaylist = false;
+  }
+}
+
+function showTapToStart() {
+  needsTap = true;
+  showScreen({
+    title: 'Tap to start the music',
+    text: 'This screen needs one tap after it turns on before it can play sound.',
+    button: 'Start the music',
+    onClick: async () => {
+      needsTap = false;
+      const activation = player ? player.activateElement() : Promise.resolve();
+      hideScreen();
+      document.body.classList.add('playing');
+      try { await activation; } catch (e) {}
+      const s = player ? await player.getCurrentState().catch(() => null) : null;
+      if (s) player.resume().catch(() => {});
+      else playPlaylist();
+    }
+  });
+}
+
+let currentTrackId = null;
+function onState(state) {
+  if (!state) return;
+  const t = state.track_window && state.track_window.current_track;
+  if (t && CONFIG.SHOW_NOW_PLAYING) updateNowPlaying(t);
+  if (!state.paused && !needsTap) setStatus('');
+}
+function updateNowPlaying(t) {
+  const id = t.id || t.uri;
+  if (id === currentTrackId) return;
+  currentTrackId = id;
+  const np = $('np');
+  const wasHidden = np.hidden;
+  np.classList.add('fading');
+  setTimeout(() => {
+    $('np-title').textContent = t.name || '';
+    $('np-artist').textContent = (t.artists || []).map(a => a.name).join(', ');
+    const images = (t.album && t.album.images) || [];
+    const img = images.slice().sort((a, b) => (a.width || 0) - (b.width || 0)).find(i => (i.width || 0) >= 64) || images[0];
+    const art = $('np-art');
+    if (img) { art.src = img.url; art.hidden = false; } else { art.hidden = true; }
+    np.hidden = false;
+    requestAnimationFrame(() => np.classList.remove('fading'));
+  }, wasHidden ? 0 : 700);
+}
+
+/* Keeps the music going if it stops or another device takes over */
+setInterval(async () => {
+  if (!player || !deviceId || !startedOnce || needsTap || !CONFIG.AUTO_RESUME) return;
+  const s = await player.getCurrentState().catch(() => null);
+  if (!s) {
+    pausedChecks = 0;
+    idleChecks++;
+    if (idleChecks * 30 >= CONFIG.TAKE_BACK_AFTER_MINUTES * 60) { idleChecks = 0; playPlaylist(); }
+    return;
+  }
+  idleChecks = 0;
+  if (s.paused) {
+    pausedChecks++;
+    if (pausedChecks >= 4) { pausedChecks = 0; player.resume().catch(() => {}); }
+  } else {
+    pausedChecks = 0;
+  }
+}, 30000);
+
+window.addEventListener('online', () => { if (player && !deviceId) scheduleReconnect(1000); });
+
+/* ---------- background ---------- */
+function setupBackground() {
+  const src = (CONFIG.BACKGROUND || '').trim();
+  if (!src) return;
+  const isVideo = /\.(mp4|webm|m4v|mov)(\?.*)?$/i.test(src);
+  const el = document.createElement(isVideo ? 'video' : 'img');
+  el.id = 'media';
+  if (isVideo) {
+    el.muted = true;
+    el.loop = true;
+    el.autoplay = true;
+    el.playsInline = true;
+    el.setAttribute('muted', '');
+    el.setAttribute('playsinline', '');
+  } else {
+    el.alt = '';
+  }
+  el.addEventListener('error', () => { el.remove(); document.body.classList.remove('has-media'); });
+  el.src = src;
+  $('bg').appendChild(el);
+  document.body.classList.add('has-media');
+  if (isVideo) el.play().catch(() => {});
+}
+
+function startSnow() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = $('snow');
+  const ctx = c.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let w = 0, h = 0, flakes = [];
+  const makeFlake = anywhere => {
+    const r = Math.random() * 2.2 + 0.6;
+    return {
+      x: Math.random() * w,
+      y: anywhere ? Math.random() * h : -6,
+      r,
+      vy: r * 0.35 + 0.25,
+      phase: Math.random() * Math.PI * 2,
+      sway: Math.random() * 0.6 + 0.2,
+      alpha: Math.random() * 0.5 + 0.35
+    };
+  };
+  const resize = () => {
+    w = innerWidth; h = innerHeight;
+    c.width = w * dpr; c.height = h * dpr;
+    c.style.width = w + 'px'; c.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    flakes = Array.from({ length: Math.round(w * h / 9000) }, () => makeFlake(true));
+  };
+  let last = performance.now();
+  const frame = now => {
+    const dt = Math.min((now - last) / 16.67, 3);
+    last = now;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#FFFFFF';
+    for (const f of flakes) {
+      f.y += f.vy * dt;
+      f.phase += 0.01 * dt;
+      f.x += Math.sin(f.phase) * f.sway * dt * 0.5;
+      if (f.y > h + 6) Object.assign(f, makeFlake(false));
+      ctx.globalAlpha = f.alpha;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start ---------- */
+(async function main() {
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  setupBackground();
+  if (CONFIG.SNOW) startSnow();
+
+  const q = new URLSearchParams(location.search);
+  if (q.has('reset')) { clearTokens(); history.replaceState(null, '', REDIRECT_URI); }
+
+  if (!CONFIG.CLIENT_ID || CONFIG.CLIENT_ID.indexOf('PASTE') === 0 || !PLAYLIST_URI) {
+    showScreen({ title: 'Almost ready', text: 'Open index.html and fill in CLIENT_ID and PLAYLIST at the top of the script, then upload it again.' });
+    return;
+  }
+  if (!window.isSecureContext || !window.crypto || !crypto.subtle) {
+    showScreen({ title: 'Open this page over https', text: 'Spotify sign-in only works from an https:// address, like your GitHub Pages link.' });
+    return;
+  }
+  try { await handleRedirect(); }
+  catch (e) { showConnect(e.userText || 'Spotify sign-in didn’t finish. Connect again to retry.'); return; }
+
+  if (!store.get(KEYS.refresh)) { showConnect(); return; }
+  startPlayer();
+})();
+</script>
+</body>
+</html>
