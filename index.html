@@ -201,8 +201,8 @@ const CONFIG = {
   VOLUME: 0.8,                 // 0.0 to 1.0
   SHOW_NOW_PLAYING: true,      // song title and cover in the corner
   SNOW: true,                  // falling snow over the background
-  // Spotify's web player can't run in Android browsers (totems, tablets, phones),
-  // so there the page plays this YouTube playlist instead. Leave '' for no music on Android.
+  // Spotify's web player can't run in phone, tablet or kiosk browsers (Android, iPhone, totems),
+  // so there the page plays this YouTube playlist instead. Leave '' for no music there.
   // Address options: ?youtube (YouTube on any device), ?spotify (force Spotify), ?visuals (no music).
   YOUTUBE_PLAYLIST: 'https://www.youtube.com/playlist?list=PLyORnIW1xT6zGkZuHOleCkyUdTIlSQkS9',
   AUTO_RESUME: true,           // restart music if it stops
@@ -740,8 +740,18 @@ function startSnow() {
   // Kiosk browsers (SiteKiosk etc.) often pretend to be a desktop browser, so check several hints
   const ua = navigator.userAgent || '';
   const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+  // A touch-only screen with no mouse (totems, tablets) can't be a normal computer
+  const touchOnly = (navigator.maxTouchPoints || 0) > 0 && !(window.matchMedia && matchMedia('(any-pointer: fine)').matches);
   const isAndroid = !q.has('spotify') &&
-    (/Android|SiteKiosk|; wv\)/i.test(ua) || /Android|Linux arm|Linux aarch64/i.test(platform));
+    (/Android|iPhone|iPad|iPod|Mobi|SiteKiosk|; wv\)/i.test(ua) || /Android|iPhone|iPad|Linux arm|Linux aarch64/i.test(platform) || touchOnly);
+  if (q.has('debug')) {
+    const d = document.createElement('div');
+    d.textContent = 'UA: ' + ua + ' | platform: ' + platform + ' | touch points: ' + (navigator.maxTouchPoints || 0) +
+      ' | touch only: ' + touchOnly + ' | music: ' + (q.has('youtube') || isAndroid ? 'YouTube' : 'Spotify');
+    d.style.cssText = 'position:fixed;top:12px;left:12px;right:12px;z-index:10;padding:10px 14px;border-radius:10px;' +
+      'background:rgba(0,0,0,.75);color:#fff;font:15px/1.4 monospace;word-break:break-all';
+    document.body.appendChild(d);
+  }
   if (q.has('visuals')) { document.body.classList.add('playing'); return; }
   if (q.has('youtube') || isAndroid) {
     if (YT_LIST) startYouTube();
