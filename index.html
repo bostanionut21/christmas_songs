@@ -769,6 +769,9 @@ function startSnow() {
     }
     history.replaceState(null, '', location.pathname + location.search);
   }
+  // Pasting a pairing link into a tab already on this page only changes the #part,
+  // which doesn't reload the page by itself
+  window.addEventListener('hashchange', () => { if (/(^#|&)rt=/.test(location.hash)) location.reload(); });
 
   // Kiosk browsers (SiteKiosk etc.) often pretend to be a desktop browser, so check several hints
   const ua = navigator.userAgent || '';
