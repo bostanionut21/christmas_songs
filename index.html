@@ -54,7 +54,8 @@
   body.playing { cursor: none; }
   [hidden] { display: none !important; }
 
-  .layer { position: fixed; inset: 0; }
+  /* top/right/bottom/left instead of inset: kiosk browsers (SiteKiosk) run older engines */
+  .layer { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
 
   /* Built-in scene, used when no background file is set */
   #scene {
@@ -82,8 +83,8 @@
     transform: translate(-50%, -50%);
     display: flex;
     align-items: center;
-    gap: 14px;
-    max-width: min(560px, calc(100% - 48px));
+    max-width: 560px;
+    max-width: calc(100% - 48px);
     padding: 10px 20px 10px 10px;
     border-radius: 14px;
     background: rgba(8, 18, 14, .5);
@@ -92,26 +93,26 @@
     transition: opacity .8s ease;
   }
   #np.fading { opacity: 0; }
-  #np img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; background: rgba(255,255,255,.08); }
+  #np img { margin-right: 14px; width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; background: rgba(255,255,255,.08); }
   #np .text { min-width: 0; }
   #np-title, #np-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #np-title { font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
   #np-artist { font-size: .95rem; opacity: .8; margin-top: 2px; }
 
   /* YouTube music (?youtube): the video stays visible in the now-playing card */
-  #np.yt { flex-direction: column; align-items: stretch; padding: 12px; gap: 10px; max-width: calc(100% - 32px); }
+  #np.yt { flex-direction: column; align-items: stretch; padding: 12px; max-width: calc(100% - 32px); }
   #np.yt .text { padding: 0 6px 4px; text-align: center; }
-  #np.yt #np-title { font-size: clamp(1.25rem, 2.4vh, 2.6rem); }
-  #np.yt #np-artist { font-size: clamp(.95rem, 1.6vh, 1.7rem); }
+  #np.yt #np-title { font-size: calc(.6rem + 1.2vh); }
+  #np.yt #np-artist { font-size: calc(.5rem + .8vh); }
   /* Video height = 30% of the screen (YouTube needs at least 200px), width follows 16:9 */
-  #yt-box { --h: max(200px, 30vh); height: var(--h); width: min(calc(var(--h) * 16 / 9), calc(100vw - 56px)); border-radius: 10px; overflow: hidden; background: #000; }
+  #yt-box { height: 30vh; min-height: 200px; width: 53.33vh; min-width: 356px; max-width: calc(100vw - 56px); margin-bottom: 10px; border-radius: 10px; overflow: hidden; background: #000; }
   /* No taps on the video: people at the screen can't pause, skip or open YouTube */
   #yt-box iframe { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
 
   #status {
     position: fixed;
-    right: max(20px, env(safe-area-inset-right, 0px));
-    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    right: 20px;
+    bottom: 20px;
     font-size: .9rem;
     padding: 8px 14px;
     border-radius: 999px;
@@ -122,9 +123,10 @@
   /* Setup and message screens */
   #screen {
     position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
+    top: 0; right: 0; bottom: 0; left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 24px;
     background: rgba(6, 16, 12, .55);
   }
