@@ -97,13 +97,6 @@
   #np-title { font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
   #np-artist { font-size: .95rem; opacity: .8; margin-top: 2px; }
 
-  /* YouTube music (Android): the video stays visible in the now-playing card */
-  #np.yt { flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
-  #np.yt .text { padding: 0 6px 4px; }
-  #yt-box { width: 356px; max-width: calc(100vw - 68px); height: 200px; border-radius: 8px; overflow: hidden; background: #000; }
-  /* No taps on the video: people at the screen can't pause, skip or open YouTube */
-  #yt-box iframe { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
-
   #status {
     position: fixed;
     right: max(20px, env(safe-area-inset-right, 0px));
@@ -167,7 +160,6 @@
 
 <div id="np" hidden aria-live="polite">
   <img id="np-art" alt="">
-  <div id="yt-box" hidden><div id="yt"></div></div>
   <div class="text">
     <div id="np-title"></div>
     <div id="np-artist"></div>
@@ -201,10 +193,6 @@ const CONFIG = {
   VOLUME: 0.8,                 // 0.0 to 1.0
   SHOW_NOW_PLAYING: true,      // song title and cover in the corner
   SNOW: true,                  // falling snow over the background
-  // Spotify's web player can't run in phone, tablet or kiosk browsers (Android, iPhone, totems),
-  // so there the page plays this YouTube playlist instead. Leave '' for no music there.
-  // Address options: ?youtube (YouTube on any device), ?spotify (force Spotify), ?visuals (no music).
-  YOUTUBE_PLAYLIST: 'https://www.youtube.com/playlist?list=PLyORnIW1xT6zGkZuHOleCkyUdTIlSQkS9',
   AUTO_RESUME: true,           // restart music if it stops
   TAKE_BACK_AFTER_MINUTES: 10, // if you play Spotify on another device, take the music back after this long
   DEVICE_NAME: 'Christmas screen'
@@ -330,7 +318,7 @@ async function handleRedirect() {
       code_verifier: store.get(KEYS.verifier) || ''
     });
     // Signed in for another screen: hand back a link for it, keep this screen as it was
-    if (store.get(KEYS.pair)) return { pairLink: REDIRECT_URI + '?spotify#rt=' + encodeURIComponent(data.refresh_token) };
+    if (store.get(KEYS.pair)) return { pairLink: REDIRECT_URI + '#rt=' + encodeURIComponent(data.refresh_token) };
     saveTokens(data);
   } catch (e) {
     throw userError('Spotify sign-in didn’t finish (' + e.message + '). Check that your Spotify app’s Redirect URI is exactly ' + REDIRECT_URI);
@@ -589,94 +577,6 @@ setInterval(async () => {
 
 window.addEventListener('online', () => { if (player && !deviceId) scheduleReconnect(1000); });
 
-/* ---------- YouTube music (Android browsers, where Spotify can't play) ---------- */
-const YT_LIST = (((CONFIG.YOUTUBE_PLAYLIST || '').match(/list=([A-Za-z0-9_-]+)/) || [])[1]) || (CONFIG.YOUTUBE_PLAYLIST || '').trim();
-let yt = null;
-let ytStarted = false;
-let ytStoppedChecks = 0;
-
-function loadYouTubeApi() {
-  if (window.YT && window.YT.Player) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    window.onYouTubeIframeAPIReady = resolve;
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => reject(new Error('youtube'));
-    document.head.appendChild(s);
-  });
-}
-
-async function startYouTube() {
-  setStatus('Loading the music…');
-  try { await loadYouTubeApi(); }
-  catch (e) { showRetry('The music didn’t load', 'Check the internet connection, then try again.'); return; }
-
-  $('np').classList.add('yt');
-  $('np-art').hidden = true;
-  $('yt-box').hidden = false;
-  $('np').hidden = false;
-
-  yt = new YT.Player('yt', {
-    width: '100%',
-    height: '100%',
-    playerVars: { listType: 'playlist', list: YT_LIST, autoplay: 1, controls: 0, playsinline: 1, rel: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
-    events: {
-      onReady: () => {
-        yt.setVolume(Math.round(CONFIG.VOLUME * 100));
-        yt.playVideo();
-        // Most browsers block sound until someone touches the screen once
-        setTimeout(() => { if (!ytStarted) showYouTubeTap(); }, 4000);
-      },
-      onStateChange: e => {
-        if (e.data !== YT.PlayerState.PLAYING) return;
-        if (!ytStarted) {
-          ytStarted = true;
-          yt.setLoop(true);
-          if (CONFIG.SHUFFLE) yt.setShuffle(true);
-        }
-        needsTap = false;
-        hideScreen();
-        setStatus('');
-        document.body.classList.add('playing');
-        const d = yt.getVideoData ? yt.getVideoData() : null;
-        if (d && d.title) {
-          $('np-title').textContent = d.title;
-          $('np-artist').textContent = d.author || '';
-        }
-      },
-      // A video that can't be played here (removed, blocked in this country…): skip it
-      onError: () => setTimeout(() => { if (yt) yt.nextVideo(); }, 1500)
-    }
-  });
-}
-
-function showYouTubeTap() {
-  needsTap = true;
-  showScreen({
-    title: 'Tap to start the music',
-    text: 'This screen needs one tap after it turns on before it can play sound.',
-    button: 'Start the music',
-    onClick: () => {
-      needsTap = false;
-      hideScreen();
-      document.body.classList.add('playing');
-      if (yt) yt.playVideo();
-    }
-  });
-}
-
-/* Keeps the YouTube music going if it stops */
-setInterval(() => {
-  if (!yt || !ytStarted || needsTap || !CONFIG.AUTO_RESUME || !yt.getPlayerState) return;
-  const s = yt.getPlayerState();
-  if (s === YT.PlayerState.PLAYING || s === YT.PlayerState.BUFFERING) { ytStoppedChecks = 0; return; }
-  ytStoppedChecks++;
-  if (ytStoppedChecks >= 2) {
-    ytStoppedChecks = 0;
-    if (s === YT.PlayerState.ENDED) yt.playVideoAt(0); else yt.playVideo();
-  }
-}, 30000);
-
 /* ---------- background ---------- */
 function setupBackground() {
   const src = (CONFIG.BACKGROUND || '').trim();
@@ -773,27 +673,21 @@ function startSnow() {
   // which doesn't reload the page by itself
   window.addEventListener('hashchange', () => { if (/(^#|&)rt=/.test(location.hash)) location.reload(); });
 
-  // Kiosk browsers (SiteKiosk etc.) often pretend to be a desktop browser, so check several hints
-  const ua = navigator.userAgent || '';
-  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
-  // A touch-only screen with no mouse (totems, tablets) can't be a normal computer
-  const touchOnly = (navigator.maxTouchPoints || 0) > 0 && !(window.matchMedia && matchMedia('(any-pointer: fine)').matches);
-  const isAndroid = !q.has('spotify') &&
-    (/Android|iPhone|iPad|iPod|Mobi|SiteKiosk|; wv\)/i.test(ua) || /Android|iPhone|iPad|Linux arm|Linux aarch64/i.test(platform) || touchOnly);
+  // ?debug shows what this browser reports, and whether it has the DRM Spotify needs
   if (q.has('debug')) {
     const d = document.createElement('div');
-    d.textContent = 'UA: ' + ua + ' | platform: ' + platform + ' | touch points: ' + (navigator.maxTouchPoints || 0) +
-      ' | touch only: ' + touchOnly + ' | music: ' + (q.has('youtube') || isAndroid ? 'YouTube' : 'Spotify');
     d.style.cssText = 'position:fixed;top:12px;left:12px;right:12px;z-index:10;padding:10px 14px;border-radius:10px;' +
       'background:rgba(0,0,0,.75);color:#fff;font:15px/1.4 monospace;word-break:break-all';
+    const info = 'UA: ' + navigator.userAgent + ' | touch points: ' + (navigator.maxTouchPoints || 0);
+    d.textContent = info + ' | DRM (Widevine): checking…';
     document.body.appendChild(d);
+    const cfg = [{ initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }];
+    (navigator.requestMediaKeySystemAccess
+      ? navigator.requestMediaKeySystemAccess('com.widevine.alpha', cfg).then(() => 'yes', e => 'no (' + e.name + ')')
+      : Promise.resolve('no (not supported)')
+    ).then(r => { d.textContent = info + ' | DRM (Widevine): ' + r; });
   }
   if (q.has('visuals')) { document.body.classList.add('playing'); return; }
-  if (q.has('youtube') || isAndroid) {
-    if (YT_LIST) startYouTube();
-    else document.body.classList.add('playing');
-    return;
-  }
 
   if (!CONFIG.CLIENT_ID || CONFIG.CLIENT_ID.indexOf('PASTE') === 0 || !PLAYLIST_URI) {
     showScreen({ title: 'Almost ready', text: 'Open index.html and fill in CLIENT_ID and PLAYLIST at the top of the script, then upload it again.' });
