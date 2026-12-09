@@ -77,8 +77,9 @@
   /* Now playing */
   #np {
     position: fixed;
-    left: max(24px, env(safe-area-inset-left, 0px));
-    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
     display: flex;
     align-items: center;
     gap: 14px;
@@ -98,9 +99,12 @@
   #np-artist { font-size: .95rem; opacity: .8; margin-top: 2px; }
 
   /* YouTube music (?youtube): the video stays visible in the now-playing card */
-  #np.yt { flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
-  #np.yt .text { padding: 0 6px 4px; }
-  #yt-box { width: 356px; max-width: calc(100vw - 68px); height: 200px; border-radius: 8px; overflow: hidden; background: #000; }
+  #np.yt { flex-direction: column; align-items: stretch; padding: 12px; gap: 10px; max-width: calc(100% - 32px); }
+  #np.yt .text { padding: 0 6px 4px; text-align: center; }
+  #np.yt #np-title { font-size: clamp(1.25rem, 2.4vh, 2.6rem); }
+  #np.yt #np-artist { font-size: clamp(.95rem, 1.6vh, 1.7rem); }
+  /* Video height = 30% of the screen (YouTube needs at least 200px), width follows 16:9 */
+  #yt-box { --h: max(200px, 30vh); height: var(--h); width: min(calc(var(--h) * 16 / 9), calc(100vw - 56px)); border-radius: 10px; overflow: hidden; background: #000; }
   /* No taps on the video: people at the screen can't pause, skip or open YouTube */
   #yt-box iframe { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
 
