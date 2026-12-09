@@ -214,7 +214,7 @@ const CONFIG = {
 const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state';
 const REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
 const API = 'https://api.spotify.com/v1';
-const KEYS = { access: 'xf_access', refresh: 'xf_refresh', expires: 'xf_expires', verifier: 'xf_verifier', state: 'xf_state' };
+const KEYS = { access: 'xf_access', refresh: 'xf_refresh', expires: 'xf_expires', verifier: 'xf_verifier', state: 'xf_state', pair: 'xf_pair', imported: 'xf_imported' };
 const PLAYLIST_ID = ((CONFIG.PLAYLIST || '').match(/playlist[\/:]([A-Za-z0-9]{10,})/) || [])[1];
 const PLAYLIST_URI = PLAYLIST_ID ? 'spotify:playlist:' + PLAYLIST_ID : null;
 
@@ -270,11 +270,12 @@ async function pkceChallenge(verifier) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-async function login() {
+async function login(forOtherScreen = false) {
   const verifier = randomString(64);
   const state = randomString(16);
   store.set(KEYS.verifier, verifier);
   store.set(KEYS.state, state);
+  if (forOtherScreen) store.set(KEYS.pair, '1'); else store.del(KEYS.pair);
   const params = new URLSearchParams({
     client_id: CONFIG.CLIENT_ID,
     response_type: 'code',
@@ -328,12 +329,15 @@ async function handleRedirect() {
       client_id: CONFIG.CLIENT_ID,
       code_verifier: store.get(KEYS.verifier) || ''
     });
+    // Signed in for another screen: hand back a link for it, keep this screen as it was
+    if (store.get(KEYS.pair)) return { pairLink: REDIRECT_URI + '?spotify#rt=' + encodeURIComponent(data.refresh_token) };
     saveTokens(data);
   } catch (e) {
     throw userError('Spotify sign-in didn’t finish (' + e.message + '). Check that your Spotify app’s Redirect URI is exactly ' + REDIRECT_URI);
   } finally {
     store.del(KEYS.verifier);
     store.del(KEYS.state);
+    store.del(KEYS.pair);
   }
 }
 function userError(text) { const e = new Error(text); e.userText = text; return e; }
@@ -374,6 +378,23 @@ async function api(method, path, body, retry = true) {
     return api(method, path, body, false);
   }
   return r;
+}
+
+/* Shows the link that signs another screen in to Spotify */
+function showPairLink(link) {
+  showScreen({
+    title: 'Link for the other screen',
+    text: link,
+    button: 'Copy link',
+    onClick: async () => {
+      const b = $('screen-button');
+      try { await navigator.clipboard.writeText(link); b.textContent = 'Copied'; }
+      catch (e) { getSelection().selectAllChildren($('screen-text')); b.textContent = 'Press Ctrl+C to copy'; }
+    }
+  });
+  const t = $('screen-text');
+  t.style.cssText = 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font-size:.9rem';
+  t.insertAdjacentHTML('beforebegin', '<p style="margin-bottom:12px">Open this link on the other screen, for example as its SiteKiosk start page. Keep it private: it gives control of this Spotify account.</p>');
 }
 
 /* ---------- player ---------- */
@@ -737,6 +758,18 @@ function startSnow() {
   const q = new URLSearchParams(location.search);
   if (q.has('reset')) { clearTokens(); history.replaceState(null, '', REDIRECT_URI); }
 
+  // A link made with ?pair on another computer carries a Spotify sign-in (#rt=…),
+  // so this screen never has to show Spotify's login page
+  const rt = new URLSearchParams(location.hash.slice(1)).get('rt');
+  if (rt) {
+    if (store.get(KEYS.imported) !== rt || !store.get(KEYS.refresh)) {
+      clearTokens();
+      store.set(KEYS.refresh, rt);
+      store.set(KEYS.imported, rt);
+    }
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
   // Kiosk browsers (SiteKiosk etc.) often pretend to be a desktop browser, so check several hints
   const ua = navigator.userAgent || '';
   const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
@@ -767,8 +800,20 @@ function startSnow() {
     showScreen({ title: 'Open this page over https', text: 'Spotify sign-in only works from an https:// address, like your GitHub Pages link.' });
     return;
   }
-  try { await handleRedirect(); }
+  let signedIn;
+  try { signedIn = await handleRedirect(); }
   catch (e) { showConnect(e.userText || 'Spotify sign-in didn’t finish. Connect again to retry.'); return; }
+
+  if (signedIn && signedIn.pairLink) { showPairLink(signedIn.pairLink); return; }
+  if (q.has('pair')) {
+    showScreen({
+      title: 'Connect another screen',
+      text: 'Sign in with the Spotify account the other screen (like a totem) should use. You’ll get a link to open there. This computer stays as it is.',
+      button: 'Sign in for the other screen',
+      onClick: () => login(true)
+    });
+    return;
+  }
 
   if (!store.get(KEYS.refresh)) { showConnect(); return; }
   startPlayer();
